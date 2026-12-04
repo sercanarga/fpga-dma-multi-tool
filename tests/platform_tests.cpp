@@ -890,7 +890,10 @@ Provider="Test"
               const auto activity = GetDlgItem(flash->window(), 913);
               CHECK(!GetDlgItem(flash->window(), 918));
               CHECK(!FindWindowExW(flash->window(), nullptr, L"STATIC", L"Activity"));
-              CHECK(GetWindowLongPtrW(activity, GWL_STYLE) & WS_VISIBLE);
+              const auto activityStyle = GetWindowLongPtrW(activity, GWL_STYLE);
+              CHECK(activityStyle & WS_VISIBLE);
+              CHECK(activityStyle & WS_VSCROLL);
+              CHECK(!(activityStyle & (WS_HSCROLL | ES_AUTOHSCROLL)));
               CHECK(!IsWindowEnabled(GetDlgItem(flash->window(), 101)));
               ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bin");
               CHECK(IsWindowEnabled(GetDlgItem(flash->window(), 101)));
@@ -934,6 +937,8 @@ Provider="Test"
               CHECK(!GetDlgItem(drivers->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 910));
               CHECK(ui::text(activity) == loaderOutput + L"Operation cancelled\r\n");
+              ui::text(activity, std::wstring(512, L'x'));
+              CHECK(SendMessageW(activity, EM_GETLINECOUNT, 0, 0) > 1);
               auto speed = ui::benchmarkPage(host);
               speed->create(owner);
               SetWindowPos(speed->window(), nullptr, 0, 0, ui::scaled(owner, 780),

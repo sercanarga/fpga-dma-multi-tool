@@ -80,7 +80,7 @@ void Page::create(HWND parent) {
         return;
     activity_ =
         control(window_, L"EDIT", L"",
-                WS_TABSTOP | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL,
+                WS_TABSTOP | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL,
                 913, WS_EX_CLIENTEDGE);
     SendMessageW(activity_, EM_SETLIMITTEXT, 0x7ffffffe, 0);
     activitySummary_ = control(window_, L"STATIC", L"Ready",
