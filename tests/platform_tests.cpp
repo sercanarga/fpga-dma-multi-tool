@@ -859,11 +859,16 @@ Provider="Test"
               CHECK(ui::checked(verify) && IsWindowEnabled(verify));
               ui::check(verify, false);
               CHECK(ui::checked(GetDlgItem(flash->window(), 110)));
-              RECT writerBounds{}, modeBounds{};
+              RECT writerBounds{}, modeBounds{}, verifyBounds{}, activityBounds{};
               GetWindowRect(GetDlgItem(flash->window(), 112), &writerBounds);
               GetWindowRect(GetDlgItem(flash->window(), 120), &modeBounds);
+              GetWindowRect(verify, &verifyBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 913), &activityBounds);
               CHECK(writerBounds.top == modeBounds.top);
               CHECK(writerBounds.right < modeBounds.left);
+              CHECK(verifyBounds.top == modeBounds.top);
+              CHECK(verifyBounds.left > modeBounds.right);
+              CHECK(activityBounds.top < writerBounds.bottom + ui::scaled(owner, 135));
               CHECK(!GetDlgItem(flash->window(), 910));
               CHECK(!GetDlgItem(flash->window(), 911));
               CHECK(GetWindowLongPtrW(GetDlgItem(flash->window(), 913), GWL_STYLE) & WS_VISIBLE);
@@ -880,20 +885,25 @@ Provider="Test"
               ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bin");
               CHECK(IsWindowEnabled(verify) && !ui::checked(verify));
               flash->target(device);
-              const auto identity = win::wide("DNA " + hex(device.dna, 16) + "  /  Chain " +
-                                              std::to_string(device.index));
               SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(110, BN_CLICKED), 0);
-              CHECK(FindWindowExW(flash->window(), nullptr, L"STATIC", identity.c_str()));
               SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(111, BN_CLICKED), 0);
-              CHECK(!FindWindowExW(flash->window(), nullptr, L"STATIC", identity.c_str()));
-              flash->appendLog("flash only\n");
+              CHECK(!FindWindowExW(flash->window(), nullptr, L"STATIC",
+                                   L"Target selected manually. Chain index 0 will be used."));
+              flash->setBusy(true, false);
+              flash->appendLog(std::string(flashStagePrefix) + "Writing flash");
+              flash->appendLog("flash 4");
+              flash->appendLog("2%\r");
+              CHECK(ui::text(GetDlgItem(flash->window(), 915)) == L"Writing flash: 42%");
+              CHECK(SendMessageW(GetDlgItem(flash->window(), 916), PBM_GETPOS, 0, 0) == 42);
+              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
+              flash->setBusy(false, false);
               devices->appendLog("device only\n");
               drivers->appendLog("driver only\n");
-              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"flash only\r\n");
+              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
               CHECK(!GetDlgItem(devices->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 910));
-              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"flash only\r\n");
+              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
               auto speed = ui::benchmarkPage(host);
               speed->create(owner);
               SetWindowPos(speed->window(), nullptr, 0, 0, ui::scaled(owner, 780),

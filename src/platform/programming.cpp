@@ -2,6 +2,11 @@
 #include "platform/writer.hpp"
 namespace fpga {
 ProgramResult program(const ProgramRequest& request, Context& context) {
+    const auto stage = [&](std::string_view message) {
+        if (context.log)
+            context.log(std::string(flashStagePrefix) + std::string(message));
+    };
+    stage("Checking firmware");
     const auto& firmware = request.firmware;
     firmware.validateSettings();
     const auto image = readFirmware(firmware.path);
@@ -24,14 +29,16 @@ ProgramResult program(const ProgramRequest& request, Context& context) {
         if (written != image.size())
             fail("Firmware staging was incomplete");
     }
-    if (context.log)
-        context.log("Firmware SHA-256: " + hash + "\n");
+    stage("Connecting writer");
     auto writer = prepareWriter(request.connection, context);
+    stage("Checking JTAG target");
     const auto device = scanWriter(context, writer, firmware.index).front();
     if (device.part != firmware.part)
         fail("Connected FPGA does not match selected model");
     if (request.expectedDna && *request.expectedDna != device.dna)
         fail("FPGA DNA changed since selection. Scan again.");
+    stage(flash ? (verify ? "Writing and verifying flash" : "Writing flash")
+                : "Loading FPGA SRAM");
     std::vector<std::wstring> args{L"--fpga-part", win::wide(firmware.part), L"--index-chain",
                                    std::to_wstring(firmware.index)};
     if (flash)

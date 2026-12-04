@@ -1,14 +1,19 @@
 #include "core/text.hpp"
+#include "core/log.hpp"
 #include "ui/page.hpp"
 #include <array>
+#include <algorithm>
 namespace fpga::ui {
 namespace {
 class FirmwarePage final : public Page {
-    HWND path_{}, part_{}, identity_{}, program_{}, verify_{};
+    HWND path_{}, part_{}, program_{}, verify_{}, phase_{}, progress_{}, marquee_{};
     std::array<HWND, 3> writers_{};
     std::array<HWND, 2> modes_{};
     std::optional<Device> target_;
     Backend writer_ = Backend::automatic;
+    std::wstring stage_;
+    std::string progressTail_;
+    bool loaderProgress_ = false;
     enum {
         browse = 100,
         program,
@@ -36,7 +41,7 @@ class FirmwarePage final : public Page {
         EnableWindow(verify_, !busy() && destination == Destination::flash);
     }
     void build() override {
-        fixedActivity(238);
+        fixedActivity(194);
         heading(L"Flash", L"Load a bitstream into temporary SRAM or write persistent flash.");
         label(L"&File:", 12, 82, 60);
         path_ = edit(L"", pathChanged, 80, 78, 140, true);
@@ -56,20 +61,24 @@ class FirmwarePage final : public Page {
             add(L"BUTTON", L"&CH347", BS_AUTORADIOBUTTON, writerFirst + 1, 140, 142, 68, 26);
         writers_[2] = add(L"BUTTON", L"&RS232 / FTDI", BS_AUTORADIOBUTTON, writerFirst + 2, 212,
                           142, 104, 26);
-        label(L"Mode:", 340, 146, 48);
+        label(L"Mode:", 326, 146, 40);
         modes_[0] = add(L"BUTTON", L"&Flash (.bin)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
-                        modeFirst, 392, 142, 96, 26);
+                        modeFirst, 370, 142, 92, 26);
         modes_[1] =
-            add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 492, 142, 100, 26);
+            add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 466, 142, 96, 26);
         verify_ = add(L"BUTTON", L"&Verify flash after writing",
-                      BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, verifyFlash, 12, 174, 240, 26);
+                      BS_AUTOCHECKBOX | WS_TABSTOP, verifyFlash, 566, 142, 204, 26);
         check(verify_, true);
         selectMode(Destination::flash);
-        identity_ = add(L"STATIC", L"Choose a firmware file to continue.",
-                        SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, 12, 206, 12, 26, true);
-        program_ = buttonRight(L"&Program FPGA", program, 110);
+        program_ = buttonRight(L"&Program FPGA", program, 174);
         SetWindowLongPtrW(program_, GWL_STYLE, GetWindowLongPtrW(program_, GWL_STYLE) | WS_GROUP);
         EnableWindow(program_, FALSE);
+        phase_ = control(window_, L"STATIC", L"Ready",
+                         SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 915);
+        progress_ = control(window_, PROGRESS_CLASSW, L"", 0, 916);
+        marquee_ = control(window_, PROGRESS_CLASSW, L"", PBS_MARQUEE, 917);
+        ShowWindow(progress_, SW_HIDE);
+        ShowWindow(marquee_, SW_HIDE);
         connectionChanged();
     }
     void command(int id, int notification) override {
@@ -82,7 +91,6 @@ class FirmwarePage final : public Page {
         }
         if (id == partChanged && notification == CBN_SELCHANGE) {
             target_.reset();
-            text(identity_, L"Target selected manually. Chain index 0 will be used.");
             return;
         }
         if (id >= writerFirst && id < writerFirst + static_cast<int>(writers_.size()) &&
@@ -90,7 +98,6 @@ class FirmwarePage final : public Page {
             const auto backend = static_cast<Backend>(id - writerFirst);
             if (backend != writer_) {
                 target_.reset();
-                text(identity_, L"");
             }
             selectWriter(backend);
             return;
@@ -129,17 +136,87 @@ class FirmwarePage final : public Page {
 
   public:
     using Page::Page;
+    void layout() override {
+        Page::layout();
+        if (!phase_)
+            return;
+        RECT area{};
+        GetClientRect(window_, &area);
+        const auto s = [&](int value) { return scaled(window_, value); };
+        const int row = s(202);
+        const int right = area.right - s(104);
+        const int barWidth = std::min(s(180), std::max(0, right - s(330)));
+        move(phase_, s(100), row, std::max(0, right - s(108) - barWidth), s(26));
+        move(progress_, right - barWidth, row + s(6), barWidth, s(14));
+        move(marquee_, right - barWidth, row + s(6), barWidth, s(14));
+    }
     void setBusy(bool value, bool cancellable, bool running = true) override {
         Page::setBusy(value, cancellable, running);
         EnableWindow(program_, !value && GetWindowTextLengthW(path_) > 0);
         EnableWindow(verify_, !value && checked(modes_[0]));
+        if (value && running) {
+            progressTail_.clear();
+            loaderProgress_ = false;
+            stage_ = L"Starting";
+            text(phase_, stage_);
+            ShowWindow(progress_, SW_HIDE);
+            SendMessageW(marquee_, PBM_SETMARQUEE, TRUE, 30);
+            ShowWindow(marquee_, SW_SHOW);
+        } else if (!value) {
+            SendMessageW(marquee_, PBM_SETMARQUEE, FALSE, 0);
+            ShowWindow(progress_, SW_HIDE);
+            ShowWindow(marquee_, SW_HIDE);
+        }
+    }
+    void appendLog(const std::string& message) override {
+        if (message.starts_with(flashStagePrefix)) {
+            const auto stage = message.substr(flashStagePrefix.size());
+            stage_ = win::wide(stage);
+            text(phase_, stage_);
+            loaderProgress_ = stage == "Writing and verifying flash" ||
+                              stage == "Writing flash" || stage == "Loading FPGA SRAM";
+            progressTail_.clear();
+            ShowWindow(progress_, SW_HIDE);
+            SendMessageW(marquee_, PBM_SETMARQUEE, TRUE, 30);
+            ShowWindow(marquee_, SW_SHOW);
+            Page::appendLog(stage + "\n");
+            return;
+        }
+        if (!busy()) {
+            Page::appendLog(message);
+            return;
+        }
+        if (!loaderProgress_)
+            return;
+        // Loader progress arrives in small CR-delimited chunks, often without newlines.
+        // Keep only a short tail so a percentage split across chunks is still recognized.
+        progressTail_ += message;
+        if (progressTail_.size() > 256)
+            progressTail_.erase(0, progressTail_.size() - 256);
+        const auto percent = progressTail_.rfind('%');
+        if (percent == std::string::npos)
+            return;
+        auto first = percent;
+        while (first && percent - first < 3 && progressTail_[first - 1] >= '0' &&
+               progressTail_[first - 1] <= '9')
+            --first;
+        if (first == percent || (first && progressTail_[first - 1] >= '0' &&
+                                 progressTail_[first - 1] <= '9'))
+            return;
+        const int value = std::stoi(progressTail_.substr(first, percent - first));
+        if (value > 100)
+            return;
+        SendMessageW(marquee_, PBM_SETMARQUEE, FALSE, 0);
+        ShowWindow(marquee_, SW_HIDE);
+        SendMessageW(progress_, PBM_SETPOS, value, 0);
+        ShowWindow(progress_, SW_SHOW);
+        text(phase_, stage_ + L": " + std::to_wstring(value) + L"%");
+        progressTail_.clear();
     }
     void file(const std::filesystem::path& path) override {
         if (!firmwareExtension(path) || !std::filesystem::is_regular_file(path))
             fail("Select one local .bit or .bin firmware file");
         text(path_, std::filesystem::absolute(path).native());
-        if (!target_)
-            text(identity_, L"Ready. Programming starts only after confirmation.");
     }
     void target(const Device& device) override {
         target_ = device;
@@ -147,8 +224,6 @@ class FirmwarePage final : public Page {
             if (device.part == catalog()[i].name)
                 select(part_, static_cast<int>(i));
         selectWriter(host_.connection().backend);
-        text(identity_, win::wide("DNA " + host_.identifier(hex(device.dna, 16)) + "  /  Chain " +
-                                  std::to_string(device.index)));
     }
     void connectionChanged() override {
         target_.reset();
@@ -156,8 +231,9 @@ class FirmwarePage final : public Page {
     }
     void complete(const Result& result) override {
         if (const auto* value = std::get_if<ProgramResult>(&result))
-            text(identity_, win::wide(resultMessage(result) + "  /  DNA " +
-                                      host_.identifier(hex(value->device.dna, 16))));
+            text(phase_, value->verified ? L"Flash written and verified"
+                           : value->destination == Destination::flash ? L"Flash written"
+                                                                       : L"SRAM loaded");
     }
 };
 }
