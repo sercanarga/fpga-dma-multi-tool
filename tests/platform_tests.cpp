@@ -933,8 +933,12 @@ Provider="Test"
               ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bin");
               CHECK(IsWindowEnabled(verify) && !ui::checked(verify));
               flash->target(device);
-              SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(110, BN_CLICKED), 0);
-              SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(111, BN_CLICKED), 0);
+              for (const int writerId : {111, 112, 110}) {
+                  SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(writerId, BN_CLICKED), 0);
+                  CHECK(ui::checked(GetDlgItem(flash->window(), writerId)));
+                  CHECK(ui::text(GetDlgItem(flash->window(), 103)) == win::wide(device.part));
+                  CHECK(IsWindowEnabled(GetDlgItem(flash->window(), 101)));
+              }
               CHECK(!FindWindowExW(flash->window(), nullptr, L"STATIC",
                                    L"Target selected manually. Chain index 0 will be used."));
               ui::check(verify, true);

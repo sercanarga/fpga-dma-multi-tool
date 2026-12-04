@@ -247,10 +247,7 @@ class FirmwarePage final : public Page {
         }
         if (id >= writerFirst && id < writerFirst + static_cast<int>(writers_.size()) &&
             notification == BN_CLICKED) {
-            const auto backend = static_cast<Backend>(id - writerFirst);
-            if (backend != writer_)
-                clearDetectedTarget();
-            selectWriter(backend);
+            selectWriter(static_cast<Backend>(id - writerFirst));
             return;
         }
         if (notification != BN_CLICKED)
