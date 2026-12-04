@@ -258,12 +258,24 @@ int main() {
               auto decoded = decodeRequest(encodeRequest(request));
               const auto& program = std::get<ProgramRequest>(decoded.operation);
               CHECK(program.firmware.index == 2);
+              CHECK(program.firmware.verify);
               CHECK(program.connection.backend == Backend::ftdi &&
                     program.connection.serial == "FT1234");
               rejects([] { decodeRequest(R"({"action":"scan","connection":{"backend":3}})"); });
               CHECK(program.expectedDna == 0x0011223344556677ULL);
               CHECK(decoded.programming());
               CHECK(!decoded.privileged());
+              const auto legacy = decodeRequest(
+                  R"({"action":"program","connection":{},"path":"image.bin","part":"xc7a100t","destination":1})");
+              CHECK(std::get<ProgramRequest>(legacy.operation).firmware.verify);
+              auto unverified = legacy;
+              std::get<ProgramRequest>(unverified.operation).firmware.verify = false;
+              CHECK(!std::get<ProgramRequest>(decodeRequest(encodeRequest(unverified)).operation)
+                         .firmware.verify);
+              const auto written = decodeResult(
+                  encodeResult(ProgramResult{Device{}, "test", Destination::flash, false}));
+              CHECK(!std::get<ProgramResult>(written).verified);
+              CHECK(resultMessage(written) == "Flash written (verification skipped)");
               rejects([] { decodeRequest(R"({"action":"unknown"})"); });
               rejects([] { decodeRequest(R"({"action":"inventory","kind":99})"); });
               rejects([] {

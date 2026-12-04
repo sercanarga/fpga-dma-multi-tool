@@ -59,10 +59,6 @@ void Firmware::validateSettings() const {
     if (lower(path.extension().string()) != (destination == Destination::sram ? ".bit" : ".bin"))
         fail("SRAM requires .bit; flash requires .bin");
 }
-void Firmware::validate() const {
-    validateSettings();
-    validateImage(readFirmware(path), destination, part);
-}
 void validateImage(std::span<const std::uint8_t> data, Destination destination,
                    const std::string& part) {
     if (data.empty() || data.size() > 32 * 1024 * 1024)

@@ -82,6 +82,7 @@ struct ProgramResult {
     Device device;
     std::string sha256;
     Destination destination;
+    bool verified;
 };
 struct Notice {
     std::string message;

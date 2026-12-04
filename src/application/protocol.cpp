@@ -71,6 +71,7 @@ std::string encodeRequest(const Request& request) {
                 j["part"] = value.firmware.part;
                 j["destination"] = value.firmware.destination;
                 j["index"] = value.firmware.index;
+                j["verify"] = value.firmware.verify;
             } else if constexpr (std::is_same_v<T, InspectRequest>) {
                 j["action"] = "inspect";
                 j["kind"] = value.kind;
@@ -113,11 +114,11 @@ Request decodeRequest(std::string_view text) {
     if (action == "scan")
         request.operation = ScanRequest{connection(j.at("connection")), j.value("index", -1)};
     else if (action == "program")
-        request.operation = ProgramRequest{connection(j.at("connection")),
-                                           {pathFromText(j.at("path")),
-                                            enumeration<Destination>(j, "destination", 1),
-                                            j.at("part"), j.value("index", 0)},
-                                           expected(j)};
+        request.operation = ProgramRequest{
+            connection(j.at("connection")),
+            {pathFromText(j.at("path")), enumeration<Destination>(j, "destination", 1),
+             j.at("part"), j.value("index", 0), j.value("verify", true)},
+            expected(j)};
     else if (action == "inspect")
         request.operation = InspectRequest{connection(j.at("connection")), j.value("index", 0),
                                            enumeration<Inspection>(j, "kind", 2), expected(j)};
@@ -178,7 +179,8 @@ std::string encodeResult(const Result& result) {
                 j = {{"kind", "program"},
                      {"device", device(value.device)},
                      {"sha256", value.sha256},
-                     {"destination", value.destination}};
+                     {"destination", value.destination},
+                     {"verified", value.verified}};
             else
                 j = {{"kind", "notice"}, {"message", value.message}};
         },
@@ -210,9 +212,11 @@ Result decodeResult(std::string_view text) {
                                       m.at("mib_s"), m.at("ops_s"), m.at("latency_us")});
         return r;
     }
-    if (kind == "program")
-        return ProgramResult{device(j.at("device")), j.at("sha256"),
-                             enumeration<Destination>(j, "destination", 1)};
+    if (kind == "program") {
+        const auto destination = enumeration<Destination>(j, "destination", 1);
+        return ProgramResult{device(j.at("device")), j.at("sha256"), destination,
+                             j.value("verified", destination == Destination::flash)};
+    }
     if (kind == "notice")
         return Notice{j.at("message")};
     fail("Unknown result");

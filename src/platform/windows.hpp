@@ -1,8 +1,10 @@
 #pragma once
 #include "core/error.hpp"
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <objbase.h>
+#include <span>
 #include <string>
 #include <utility>
 #include <windows.h>
@@ -86,5 +88,6 @@ class TemporaryDirectory {
     }
 };
 std::string sha256(const std::filesystem::path& path);
+std::string sha256(std::span<const std::uint8_t> bytes);
 void atomicWrite(const std::filesystem::path& path, std::string_view bytes);
 }

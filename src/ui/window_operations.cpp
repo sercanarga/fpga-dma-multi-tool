@@ -16,6 +16,8 @@ void Window::submit(Request request) {
         active_.reset();
         throw;
     }
+    if (std::holds_alternative<ScanRequest>(active_->request.operation))
+        results_.at(static_cast<std::size_t>(PageId::devices)).reset();
     setBusy(true);
     SendMessageW(status_, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(L"Working..."));
 }

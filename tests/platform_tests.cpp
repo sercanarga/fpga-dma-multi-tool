@@ -664,6 +664,14 @@ Provider="Test"
               SendMessageW(devices->window(), WM_COMMAND, 102, 0);
               CHECK(host.selected && host.selected->index == 2);
               CHECK(!FindWindowExW(devices->window(), nullptr, L"BUTTON", L"&Connection..."));
+              devices->refresh();
+              CHECK(ListView_GetItemCount(deviceTable) == 0);
+              devices->showError("Adapter disconnected");
+              CHECK(ListView_GetItemCount(deviceTable) == 0);
+              CHECK(!IsWindowEnabled(GetDlgItem(devices->window(), 101)));
+              CHECK(!IsWindowEnabled(GetDlgItem(devices->window(), 102)));
+              devices->complete(ScanResult{{device}});
+              CHECK(ListView_GetItemCount(deviceTable) == 1);
               auto drivers = ui::driversPage(host);
               drivers->create(owner);
               drivers->activate();
@@ -847,6 +855,9 @@ Provider="Test"
               CHECK(
                   !(GetWindowLongPtrW(GetDlgItem(flash->window(), 102), GWL_STYLE) & ES_READONLY));
               CHECK(ui::checked(GetDlgItem(flash->window(), 120)));
+              const auto verify = GetDlgItem(flash->window(), 104);
+              CHECK(ui::checked(verify) && IsWindowEnabled(verify));
+              ui::check(verify, false);
               CHECK(ui::checked(GetDlgItem(flash->window(), 110)));
               RECT writerBounds{}, modeBounds{};
               GetWindowRect(GetDlgItem(flash->window(), 112), &writerBounds);
@@ -862,6 +873,12 @@ Provider="Test"
               ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bit");
               CHECK(ui::checked(GetDlgItem(flash->window(), 121)));
               CHECK(!ui::checked(GetDlgItem(flash->window(), 120)));
+              CHECK(!IsWindowEnabled(verify));
+              flash->setBusy(true, false);
+              flash->setBusy(false, false);
+              CHECK(!IsWindowEnabled(verify));
+              ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bin");
+              CHECK(IsWindowEnabled(verify) && !ui::checked(verify));
               flash->target(device);
               const auto identity = win::wide("DNA " + hex(device.dna, 16) + "  /  Chain " +
                                               std::to_string(device.index));

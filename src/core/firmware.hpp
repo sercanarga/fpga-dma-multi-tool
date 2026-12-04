@@ -11,8 +11,8 @@ struct Firmware {
     Destination destination = Destination::sram;
     std::string part = "xc7a100t";
     int index = 0;
+    bool verify = true;
     void validateSettings() const;
-    void validate() const;
 };
 std::vector<std::uint8_t> readFirmware(const std::filesystem::path& path);
 void validateImage(std::span<const std::uint8_t> data, Destination destination,

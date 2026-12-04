@@ -23,6 +23,12 @@ class DevicesPage final : public Page {
         for (const auto action : actions_)
             EnableWindow(action, !busy() && table_.selected().has_value());
     }
+    void clearDevices() {
+        devices_.clear();
+        table_.set({});
+        text(summary_, L"No devices listed.");
+        updateActions();
+    }
 
     void openSelected() override {}
     void showActions() {
@@ -101,6 +107,7 @@ class DevicesPage final : public Page {
     }
     void refresh() override {
         host_.submit({ScanRequest{host_.connection(), -1}, std::chrono::seconds(90)});
+        clearDevices();
     }
     void complete(const Result& result) override {
         if (const auto* scanResult = std::get_if<ScanResult>(&result)) {
@@ -121,10 +128,7 @@ class DevicesPage final : public Page {
             host_.details(*data);
     }
     void connectionChanged() override {
-        devices_.clear();
-        table_.set({});
-        text(summary_, L"Ready to scan");
-        updateActions();
+        clearDevices();
     }
 };
 }

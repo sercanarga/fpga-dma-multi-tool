@@ -132,13 +132,16 @@ TemporaryDirectory::~TemporaryDirectory() {
     std::filesystem::remove_all(path_, ignored);
 }
 std::string sha256(const std::filesystem::path& path) {
-    auto data = readFile(path, 32 * 1024 * 1024);
+    const auto data = readFile(path, 32 * 1024 * 1024);
+    return sha256(std::span(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()));
+}
+std::string sha256(std::span<const std::uint8_t> bytes) {
     std::vector<unsigned char> digest(32);
     BCRYPT_ALG_HANDLE algorithm{};
     if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
         fail("Cannot open SHA-256 provider");
-    const auto status = BCryptHash(algorithm, nullptr, 0, reinterpret_cast<PUCHAR>(data.data()),
-                                   static_cast<ULONG>(data.size()), digest.data(),
+    const auto status = BCryptHash(algorithm, nullptr, 0, const_cast<PUCHAR>(bytes.data()),
+                                   static_cast<ULONG>(bytes.size()), digest.data(),
                                    static_cast<ULONG>(digest.size()));
     BCryptCloseAlgorithmProvider(algorithm, 0);
     if (status < 0)

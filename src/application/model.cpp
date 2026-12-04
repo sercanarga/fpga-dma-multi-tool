@@ -95,10 +95,12 @@ std::string resultMessage(const Result& result) {
                 return "Device history refreshed";
             else if constexpr (std::is_same_v<T, BenchmarkResult>)
                 return "Measurement completed";
-            else if constexpr (std::is_same_v<T, ProgramResult>)
-                return value.destination == Destination::flash ? "Flash written and verified"
-                                                               : "SRAM bitstream loaded";
-            else
+            else if constexpr (std::is_same_v<T, ProgramResult>) {
+                if (value.destination == Destination::sram)
+                    return "SRAM bitstream loaded";
+                return value.verified ? "Flash written and verified"
+                                      : "Flash written (verification skipped)";
+            } else
                 return value.message;
         },
         result);
