@@ -28,13 +28,12 @@ class Page {
         bool bottomAligned = false;
     };
     std::vector<Placement> placements_;
-    HWND heading_{}, description_{}, activity_{}, activityTitle_{}, activitySummary_{},
-        activityDetails_{}, cancel_{};
+    HWND heading_{}, description_{}, activity_{}, activitySummary_{}, cancel_{};
     std::vector<HWND> disabled_;
     std::wstring descriptionText_;
-    bool busy_ = false, activityExpanded_ = false;
+    bool busy_ = false;
     std::optional<int> activityMinimum_;
-    static constexpr int cancelId = 912, activityDetailsId = 918;
+    static constexpr int cancelId = 912;
     Font headingFont_;
     UINT headingDpi_{};
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wp, LPARAM lp) noexcept;

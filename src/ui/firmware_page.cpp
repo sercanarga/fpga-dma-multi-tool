@@ -154,8 +154,10 @@ class FirmwarePage final : public Page {
                         modeFirst, 370, 142, 92, 26);
         modes_[1] =
             add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 466, 142, 96, 26);
-        verify_ = add(L"BUTTON", L"&Verify flash after writing",
-                      BS_AUTOCHECKBOX | WS_TABSTOP, verifyFlash, 566, 142, 204, 26);
+        add(L"STATIC", L"Verify flash after writing", SS_LEFT | SS_CENTERIMAGE, 0, 568, 142, 144,
+            26);
+        verify_ = add(L"BUTTON", L"&Verify", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,
+                      verifyFlash, 716, 142, 54, 26);
         check(verify_, true);
         selectMode(Destination::flash);
         for (std::size_t i = 0; i < stages_.size(); ++i) {
@@ -313,7 +315,7 @@ class FirmwarePage final : public Page {
                 if (!cancelled)
                     SendMessageW(stages_[stage].bar, PBM_SETSTATE, PBST_ERROR, 0);
                 activeStage_.reset();
-                activitySummary(cancelled ? L"Programming cancelled" : L"Programming failed. See Details.");
+                activitySummary(cancelled ? L"Programming cancelled" : L"Programming failed");
             }
         } catch (...) {
             activeStage_.reset();
