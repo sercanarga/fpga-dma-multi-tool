@@ -859,19 +859,29 @@ Provider="Test"
               CHECK(ui::checked(verify) && IsWindowEnabled(verify));
               ui::check(verify, false);
               CHECK(ui::checked(GetDlgItem(flash->window(), 110)));
-              RECT writerBounds{}, modeBounds{}, verifyBounds{}, activityBounds{};
+              RECT writerBounds{}, modeBounds{}, verifyBounds{}, chooseBounds{}, programBounds{};
+              RECT flashFieldBounds{}, targetBounds{}, activityBounds{}, stageBounds{};
               GetWindowRect(GetDlgItem(flash->window(), 112), &writerBounds);
               GetWindowRect(GetDlgItem(flash->window(), 120), &modeBounds);
               GetWindowRect(verify, &verifyBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 100), &chooseBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 101), &programBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 102), &flashFieldBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 103), &targetBounds);
               GetWindowRect(GetDlgItem(flash->window(), 913), &activityBounds);
+              GetWindowRect(GetDlgItem(flash->window(), 944), &stageBounds);
               CHECK(writerBounds.top == modeBounds.top);
               CHECK(writerBounds.right < modeBounds.left);
               CHECK(verifyBounds.top == modeBounds.top);
               CHECK(verifyBounds.left > modeBounds.right);
-              CHECK(activityBounds.top < writerBounds.bottom + ui::scaled(owner, 135));
+              CHECK(chooseBounds.left == programBounds.left && chooseBounds.bottom < programBounds.top);
+              CHECK(targetBounds.top == programBounds.top && targetBounds.right < programBounds.left);
+              CHECK(stageBounds.bottom < activityBounds.top);
               CHECK(!GetDlgItem(flash->window(), 910));
               CHECK(!GetDlgItem(flash->window(), 911));
-              CHECK(GetWindowLongPtrW(GetDlgItem(flash->window(), 913), GWL_STYLE) & WS_VISIBLE);
+              const auto activity = GetDlgItem(flash->window(), 913);
+              const auto detailsButton = GetDlgItem(flash->window(), 918);
+              CHECK(!(GetWindowLongPtrW(activity, GWL_STYLE) & WS_VISIBLE));
               CHECK(!IsWindowEnabled(GetDlgItem(flash->window(), 101)));
               ui::text(GetDlgItem(flash->window(), 102), L"C:\\firmware.bin");
               CHECK(IsWindowEnabled(GetDlgItem(flash->window(), 101)));
@@ -889,21 +899,34 @@ Provider="Test"
               SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(111, BN_CLICKED), 0);
               CHECK(!FindWindowExW(flash->window(), nullptr, L"STATIC",
                                    L"Target selected manually. Chain index 0 will be used."));
+              ui::check(verify, true);
               flash->setBusy(true, false);
-              flash->appendLog(std::string(flashStagePrefix) + "Writing flash");
-              flash->appendLog("flash 4");
-              flash->appendLog("2%\r");
-              CHECK(ui::text(GetDlgItem(flash->window(), 915)) == L"Writing flash: 42%");
-              CHECK(SendMessageW(GetDlgItem(flash->window(), 916), PBM_GETPOS, 0, 0) == 42);
-              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
+              flash->appendLog(std::string(flashStagePrefix) + "Connecting writer");
+              flash->appendLog(std::string(flashStagePrefix) + "Programming");
+              flash->appendLog("JEDEC ID received\r\n\rErasing: [= ] 4");
+              flash->appendLog("2.60%\r");
+              CHECK(SendMessageW(GetDlgItem(flash->window(), 942), PBM_GETPOS, 0, 0) == 42);
+              CHECK(IsWindowEnabled(detailsButton));
+              SendMessageW(flash->window(), WM_COMMAND, MAKEWPARAM(918, BN_CLICKED), 0);
+              CHECK(GetWindowLongPtrW(activity, GWL_STYLE) & WS_VISIBLE);
+              flash->appendLog("\nWriting: [= ] 13.25%\nVerifying write (May take time)\n");
+              flash->appendLog("Reading: [= ] 30.50%\n");
+              CHECK(SendMessageW(GetDlgItem(flash->window(), 942), PBM_GETPOS, 0, 0) == 100);
+              CHECK(SendMessageW(GetDlgItem(flash->window(), 943), PBM_GETPOS, 0, 0) == 100);
+              CHECK(SendMessageW(GetDlgItem(flash->window(), 944), PBM_GETPOS, 0, 0) == 30);
+              const auto loaderOutput = ui::text(activity);
+              CHECK(loaderOutput == L"JEDEC ID received\r\nErasing: [= ] 42.60%\r\n"
+                                    L"Writing: [= ] 13.25%\r\nVerifying write (May take time)\r\n"
+                                    L"Reading: [= ] 30.50%\r\n");
               flash->setBusy(false, false);
+              flash->showError("Operation cancelled");
+              CHECK(ui::text(GetDlgItem(flash->window(), 934)) == L"Verify flash · Cancelled");
               devices->appendLog("device only\n");
               drivers->appendLog("driver only\n");
-              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
               CHECK(!GetDlgItem(devices->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 910));
-              CHECK(ui::text(GetDlgItem(flash->window(), 913)) == L"Writing flash\r\n");
+              CHECK(ui::text(activity) == loaderOutput + L"Operation cancelled\r\n");
               auto speed = ui::benchmarkPage(host);
               speed->create(owner);
               SetWindowPos(speed->window(), nullptr, 0, 0, ui::scaled(owner, 780),
@@ -928,10 +951,13 @@ Provider="Test"
               CHECK(!(GetWindowLongPtrW(GetDlgItem(speed->window(), 103), GWL_STYLE) & WS_VISIBLE));
               SendMessageW(speed->window(), WM_COMMAND, MAKEWPARAM(107, BN_CLICKED), 0);
               CHECK(GetWindowLongPtrW(GetDlgItem(speed->window(), 103), GWL_STYLE) & WS_VISIBLE);
-              for (int id : {101, 102, 103, 104, 105, 110}) {
-                  RECT field{};
-                  GetWindowRect(GetDlgItem(speed->window(), id), &field);
-                  CHECK(field.right - field.left == ui::scaled(owner, 240));
+              for (const auto& ids : {std::array{101, 102}, std::array{103, 110}, std::array{105, 104}}) {
+                  RECT left{}, right{};
+                  GetWindowRect(GetDlgItem(speed->window(), ids[0]), &left);
+                  GetWindowRect(GetDlgItem(speed->window(), ids[1]), &right);
+                  CHECK(left.left == flashFieldBounds.left);
+                  CHECK(left.right - left.left == right.right - right.left);
+                  CHECK(left.top == right.top && left.right < right.left);
               }
               CHECK(ui::selection(GetDlgItem(speed->window(), 101)) == 0);
               CHECK(ui::selection(GetDlgItem(speed->window(), 105)) == 0);

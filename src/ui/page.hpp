@@ -3,6 +3,9 @@
 #include "ui/table.hpp"
 #include <memory>
 namespace fpga::ui {
+namespace form {
+inline constexpr int margin = 12, fieldLeft = 80, firstRow = 78, rowHeight = 32, labelOffset = 4;
+}
 class PageHost {
   public:
     virtual ~PageHost() = default;
@@ -25,12 +28,13 @@ class Page {
         bool bottomAligned = false;
     };
     std::vector<Placement> placements_;
-    HWND heading_{}, description_{}, activity_{}, activityTitle_{}, cancel_{};
+    HWND heading_{}, description_{}, activity_{}, activityTitle_{}, activitySummary_{},
+        activityDetails_{}, cancel_{};
     std::vector<HWND> disabled_;
     std::wstring descriptionText_;
-    bool busy_ = false;
+    bool busy_ = false, activityExpanded_ = false;
     std::optional<int> activityMinimum_;
-    static constexpr int cancelId = 912;
+    static constexpr int cancelId = 912, activityDetailsId = 918;
     Font headingFont_;
     UINT headingDpi_{};
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wp, LPARAM lp) noexcept;
@@ -55,6 +59,8 @@ class Page {
     void fixedActivity(int minimum) {
         activityMinimum_ = minimum;
     }
+    void clearActivity();
+    void activitySummary(const std::wstring& message);
     bool busy() const {
         return busy_;
     }
@@ -77,7 +83,7 @@ class Page {
     }
     virtual void layout();
     virtual void appendLog(const std::string& message);
-    void showError(const std::string& message) noexcept;
+    virtual void showError(const std::string& message) noexcept;
     virtual void setBusy(bool busy, bool cancellable, bool running = true);
     virtual void complete(const Result& result);
     virtual void refresh() {}

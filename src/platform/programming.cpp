@@ -37,8 +37,7 @@ ProgramResult program(const ProgramRequest& request, Context& context) {
         fail("Connected FPGA does not match selected model");
     if (request.expectedDna && *request.expectedDna != device.dna)
         fail("FPGA DNA changed since selection. Scan again.");
-    stage(flash ? (verify ? "Writing and verifying flash" : "Writing flash")
-                : "Loading FPGA SRAM");
+    stage("Programming");
     std::vector<std::wstring> args{L"--fpga-part", win::wide(firmware.part), L"--index-chain",
                                    std::to_wstring(firmware.index)};
     if (flash)

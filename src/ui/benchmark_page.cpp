@@ -6,11 +6,15 @@ namespace {
 class BenchmarkPage final : public Page {
     HWND mode_{}, duration_{}, sizes_{}, address_{}, length_{}, dedicated_{}, pattern_{};
     HWND advanced_{}, output_{}, start_{}, stop_{};
+    std::array<HWND, 3> rightLabels_{};
     std::vector<HWND> options_;
     bool expanded_ = false;
 
-    void optionLabel(const wchar_t* title, int x, int y, int width) {
-        options_.push_back(add(L"STATIC", title, SS_LEFT, 0, x, y, width, 22));
+    HWND optionLabel(const wchar_t* title, int row) {
+        const auto label = add(L"STATIC", title, SS_LEFT, 0, form::margin,
+                               row + form::labelOffset, form::fieldLeft - form::margin - 4, 22);
+        options_.push_back(label);
+        return label;
     }
     void expand(bool expanded) {
         expanded_ = expanded;
@@ -27,26 +31,29 @@ class BenchmarkPage final : public Page {
         stop_ = control(window_, L"BUTTON", L"S&top", BS_PUSHBUTTON | WS_TABSTOP, 108);
         ShowWindow(stop_, SW_HIDE);
         advanced_ = buttonRight(L"&Advanced", 107, 15, 120, 140);
-        optionLabel(L"&Operation:", 12, 82, 80);
-        mode_ = combo({L"Read", L"Write", L"Read and write"}, 101, 100, 78, 240);
-        optionLabel(L"&Duration:", 368, 82, 100);
+        constexpr int row1 = form::firstRow, row2 = row1 + form::rowHeight,
+                      row3 = row2 + form::rowHeight;
+        optionLabel(L"&Operation:", row1);
+        mode_ = combo({L"Read", L"Write", L"Read and write"}, 101, form::fieldLeft, row1, 240);
+        rightLabels_[0] = optionLabel(L"&Duration:", row1);
         duration_ =
             combo({L"Until stopped", L"3 seconds", L"10 seconds", L"30 seconds", L"60 seconds"},
-                  102, 480, 78, 240);
-        optionLabel(L"&Address:", 12, 118, 80);
-        address_ = edit(L"", 103, 100, 114, 240);
+                  102, form::fieldLeft, row1, 240);
+        optionLabel(L"&Address:", row2);
+        address_ = edit(L"", 103, form::fieldLeft, row2, 240);
         SendMessageW(address_, EM_SETCUEBANNER, FALSE,
                      reinterpret_cast<LPARAM>(L"Automatic (optional override)"));
-        optionLabel(L"Read &pattern:", 368, 118, 100);
-        pattern_ = combo({L"Random addresses", L"Same address"}, 110, 480, 114, 240);
-        optionLabel(L"Transfer si&ze:", 12, 154, 80);
+        rightLabels_[1] = optionLabel(L"&Pattern:", row2);
+        pattern_ = combo({L"Random addresses", L"Same address"}, 110, form::fieldLeft, row2, 240);
+        optionLabel(L"Si&ze:", row3);
         sizes_ = combo({L"8 bytes (Neko default)", L"4 KiB", L"64 KiB", L"1 MiB", L"16 MiB",
                         L"4 KiB, 64 KiB, 1 MiB"},
-                       105, 100, 150, 240);
-        optionLabel(L"&Buffer (MiB):", 368, 154, 100);
-        length_ = edit(L"16", 104, 480, 150, 240);
+                       105, form::fieldLeft, row3, 240);
+        rightLabels_[2] = optionLabel(L"&Buffer MiB:", row3);
+        length_ = edit(L"16", 104, form::fieldLeft, row3, 240);
         dedicated_ = add(L"BUTTON", L"Write tests use a dedicated, idle buffer.",
-                         BS_AUTOCHECKBOX | WS_TABSTOP, 106, 12, 190, 12, 26, true);
+                         BS_AUTOCHECKBOX | WS_TABSTOP, 106, form::margin,
+                         row3 + form::rowHeight, form::margin, 26, true);
         options_.insert(options_.end(),
                         {mode_, duration_, address_, length_, sizes_, dedicated_, pattern_});
         output_ = control(window_, L"EDIT", L"",
@@ -116,7 +123,20 @@ class BenchmarkPage final : public Page {
         RECT area{};
         GetClientRect(window_, &area);
         const auto s = [&](int value) { return scaled(window_, value); };
-        const int top = s(expanded_ ? 230 : 82);
+        const auto leftFields = std::array{mode_, address_, sizes_};
+        const auto rightFields = std::array{duration_, pattern_, length_};
+        const int column = area.right / 2;
+        const int fieldWidth = column - s(form::fieldLeft + form::margin);
+        for (std::size_t i = 0; i < leftFields.size(); ++i) {
+            const int row = form::firstRow + static_cast<int>(i) * form::rowHeight;
+            const int leftHeight = i == 1 ? 24 : 250;
+            const int rightHeight = i == 2 ? 24 : 250;
+            move(leftFields[i], s(form::fieldLeft), s(row), fieldWidth, s(leftHeight));
+            move(rightLabels_[i], column + s(form::margin), s(row + form::labelOffset),
+                 s(form::fieldLeft - form::margin - 4), s(22));
+            move(rightFields[i], column + s(form::fieldLeft), s(row), fieldWidth, s(rightHeight));
+        }
+        const int top = s(expanded_ ? 214 : 82);
         move(output_, s(12), top, area.right - s(24), area.bottom - top - s(12));
         move(stop_, area.right - s(132), s(15), s(120), s(26));
     }

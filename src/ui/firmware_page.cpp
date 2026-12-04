@@ -1,19 +1,26 @@
-#include "core/text.hpp"
 #include "core/log.hpp"
+#include "core/text.hpp"
 #include "ui/page.hpp"
-#include <array>
 #include <algorithm>
+#include <array>
+#include <charconv>
 namespace fpga::ui {
 namespace {
 class FirmwarePage final : public Page {
-    HWND path_{}, part_{}, program_{}, verify_{}, phase_{}, progress_{}, marquee_{};
+    enum Stage : std::size_t { firmware, jtag, erase, write, verify, stageCount };
+    struct StageView {
+        HWND label{}, bar{};
+    };
+    HWND path_{}, part_{}, program_{}, verify_{}, marquee_{};
+    std::array<StageView, stageCount> stages_{};
     std::array<HWND, 3> writers_{};
     std::array<HWND, 2> modes_{};
     std::optional<Device> target_;
     Backend writer_ = Backend::automatic;
-    std::wstring stage_;
-    std::string progressTail_;
-    bool loaderProgress_ = false;
+    std::optional<Stage> activeStage_;
+    std::string loaderLine_;
+    bool programming_ = false, hasRun_ = false, showFlash_ = true, showVerify_ = true;
+    bool previousCr_ = false, lineStart_ = true;
     enum {
         browse = 100,
         program,
@@ -39,21 +46,102 @@ class FirmwarePage final : public Page {
     void selectMode(Destination destination) {
         selectRadio(modes_, destination == Destination::sram ? 1 : 0);
         EnableWindow(verify_, !busy() && destination == Destination::flash);
+        if (marquee_ && !hasRun_)
+            updateStageOptions();
+    }
+    const wchar_t* stageName(Stage stage) const {
+        constexpr std::array names{L"Firmware", L"Writer and JTAG", L"Erase flash", L"Write flash",
+                                    L"Verify flash"};
+        return stage == write && !showFlash_ ? L"Load SRAM" : names[stage];
+    }
+    void updateStageOptions() {
+        showFlash_ = checked(modes_[0]);
+        showVerify_ = showFlash_ && checked(verify_);
+        for (const auto index : {erase, verify}) {
+            ShowWindow(stages_[index].label, showFlash_ ? SW_SHOW : SW_HIDE);
+            ShowWindow(stages_[index].bar, showFlash_ ? SW_SHOW : SW_HIDE);
+        }
+        for (std::size_t index = 0; index < stages_.size(); ++index) {
+            const auto stage = static_cast<Stage>(index);
+            setStage(stage, stage == verify && !showVerify_ ? L"Off" : L"", 0);
+        }
+        layout();
+    }
+    void setStage(Stage stage, std::wstring_view status, int percent) {
+        const auto& view = stages_[stage];
+        std::wstring label = stageName(stage);
+        if (!status.empty())
+            label += L" · " + std::wstring(status);
+        text(view.label, label);
+        SendMessageW(view.bar, PBM_SETPOS, percent, 0);
+    }
+    void stopMarquee() {
+        SendMessageW(marquee_, PBM_SETMARQUEE, FALSE, 0);
+        ShowWindow(marquee_, SW_HIDE);
+    }
+    void startStage(Stage stage) {
+        if (activeStage_ && stage <= *activeStage_)
+            return;
+        if (activeStage_) {
+            for (auto index = static_cast<std::size_t>(*activeStage_); index < stage; ++index)
+                if (showFlash_ || index != erase)
+                    setStage(static_cast<Stage>(index), L"Done", 100);
+        }
+        activeStage_ = stage;
+        setStage(stage, L"Working", 0);
+        layout();
+        SetWindowPos(marquee_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SendMessageW(marquee_, PBM_SETMARQUEE, TRUE, 30);
+        ShowWindow(marquee_, SW_SHOW);
+    }
+    void loaderProgress(std::string_view line) {
+        if (showVerify_ && line.starts_with("Verifying write")) {
+            startStage(verify);
+            return;
+        }
+        std::optional<Stage> stage;
+        if (showFlash_ && line.starts_with("Erasing: ["))
+            stage = erase;
+        else if (showFlash_ && line.starts_with("Writing: ["))
+            stage = write;
+        else if (showVerify_ && line.starts_with("Reading: ["))
+            stage = verify;
+        else if (!showFlash_ && line.starts_with("Load SRAM: ["))
+            stage = write;
+        if (!stage || !line.ends_with('%'))
+            return;
+        const auto start = line.rfind(' ');
+        if (start == line.npos)
+            return;
+        auto value = line.substr(start + 1, line.size() - start - 2);
+        const auto integer = value.substr(0, value.find('.'));
+        int percent = 0;
+        const auto [end, error] = std::from_chars(integer.data(), integer.data() + integer.size(), percent);
+        if (error != std::errc{} || end != integer.data() + integer.size() || percent < 0 || percent > 100)
+            return;
+        startStage(*stage);
+        if (*stage == *activeStage_) {
+            stopMarquee();
+            setStage(*stage, std::to_wstring(percent) + L"%", percent);
+        }
     }
     void build() override {
-        fixedActivity(194);
+        fixedActivity(228);
         heading(L"Flash", L"Load a bitstream into temporary SRAM or write persistent flash.");
-        label(L"&File:", 12, 82, 60);
-        path_ = edit(L"", pathChanged, 80, 78, 140, true);
+        label(L"&File:", form::margin, form::firstRow + form::labelOffset, 60);
+        path_ = edit(L"", pathChanged, form::fieldLeft, form::firstRow, 140, true);
         SendMessageW(path_, EM_SETCUEBANNER, TRUE,
                      reinterpret_cast<LPARAM>(L"Choose, paste or drop a .bit / .bin file"));
-        buttonRight(L"&Choose file...", browse, 78);
-        label(L"&Target:", 12, 114, 60);
+        buttonRight(L"&Choose file...", browse, form::firstRow);
+        constexpr auto targetRow = form::firstRow + form::rowHeight;
+        label(L"&Target:", form::margin, targetRow + form::labelOffset, 60);
         std::vector<std::wstring> names;
         for (const auto& part : catalog())
             names.push_back(win::wide(part.name));
-        part_ = combo(names, partChanged, 80, 110, 140, true);
+        part_ = combo(names, partChanged, form::fieldLeft, targetRow, 140, true);
         select(part_, 4);
+        program_ = buttonRight(L"&Program FPGA", program, targetRow);
+        EnableWindow(program_, FALSE);
         label(L"Writer:", 12, 146, 60);
         writers_[0] = add(L"BUTTON", L"&Auto", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
                           writerFirst, 80, 142, 56, 26);
@@ -70,14 +158,12 @@ class FirmwarePage final : public Page {
                       BS_AUTOCHECKBOX | WS_TABSTOP, verifyFlash, 566, 142, 204, 26);
         check(verify_, true);
         selectMode(Destination::flash);
-        program_ = buttonRight(L"&Program FPGA", program, 174);
-        SetWindowLongPtrW(program_, GWL_STYLE, GetWindowLongPtrW(program_, GWL_STYLE) | WS_GROUP);
-        EnableWindow(program_, FALSE);
-        phase_ = control(window_, L"STATIC", L"Ready",
-                         SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 915);
-        progress_ = control(window_, PROGRESS_CLASSW, L"", 0, 916);
+        for (std::size_t i = 0; i < stages_.size(); ++i) {
+            stages_[i].label = control(window_, L"STATIC", stageName(static_cast<Stage>(i)),
+                                       SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 930 + static_cast<int>(i));
+            stages_[i].bar = control(window_, PROGRESS_CLASSW, L"", 0, 940 + static_cast<int>(i));
+        }
         marquee_ = control(window_, PROGRESS_CLASSW, L"", PBS_MARQUEE, 917);
-        ShowWindow(progress_, SW_HIDE);
         ShowWindow(marquee_, SW_HIDE);
         connectionChanged();
     }
@@ -113,6 +199,10 @@ class FirmwarePage final : public Page {
                 file(*chosen);
             return;
         }
+        if (id == verifyFlash && !hasRun_) {
+            updateStageOptions();
+            return;
+        }
         if (id != program)
             return;
         Firmware firmware{std::filesystem::path(text(path_)),
@@ -138,80 +228,97 @@ class FirmwarePage final : public Page {
     using Page::Page;
     void layout() override {
         Page::layout();
-        if (!phase_)
+        if (!marquee_)
             return;
         RECT area{};
         GetClientRect(window_, &area);
         const auto s = [&](int value) { return scaled(window_, value); };
-        const int row = s(202);
-        const int right = area.right - s(104);
-        const int barWidth = std::min(s(180), std::max(0, right - s(330)));
-        move(phase_, s(100), row, std::max(0, right - s(108) - barWidth), s(26));
-        move(progress_, right - barWidth, row + s(6), barWidth, s(14));
-        move(marquee_, right - barWidth, row + s(6), barWidth, s(14));
+        const int count = showFlash_ ? static_cast<int>(stageCount) : 3;
+        const int gap = s(12);
+        const int available = std::max(0, static_cast<int>(area.right) - gap * (count + 1));
+        int column = 0;
+        for (std::size_t index = 0; index < stages_.size(); ++index) {
+            if (!showFlash_ && (index == erase || index == verify))
+                continue;
+            const int x = gap * (column + 1) + available * column / count;
+            const int width = available * (column + 1) / count - available * column / count;
+            move(stages_[index].label, x, s(182), width, s(22));
+            move(stages_[index].bar, x, s(207), width, s(12));
+            if (activeStage_ == index)
+                move(marquee_, x, s(207), width, s(12));
+            ++column;
+        }
     }
     void setBusy(bool value, bool cancellable, bool running = true) override {
         Page::setBusy(value, cancellable, running);
         EnableWindow(program_, !value && GetWindowTextLengthW(path_) > 0);
         EnableWindow(verify_, !value && checked(modes_[0]));
         if (value && running) {
-            progressTail_.clear();
-            loaderProgress_ = false;
-            stage_ = L"Starting";
-            text(phase_, stage_);
-            ShowWindow(progress_, SW_HIDE);
-            SendMessageW(marquee_, PBM_SETMARQUEE, TRUE, 30);
-            ShowWindow(marquee_, SW_SHOW);
-        } else if (!value) {
-            SendMessageW(marquee_, PBM_SETMARQUEE, FALSE, 0);
-            ShowWindow(progress_, SW_HIDE);
-            ShowWindow(marquee_, SW_HIDE);
-        }
+            hasRun_ = true;
+            activeStage_.reset();
+            programming_ = false;
+            loaderLine_.clear();
+            previousCr_ = false;
+            lineStart_ = true;
+            clearActivity();
+            activitySummary(L"Programming in progress");
+            for (const auto& stage : stages_)
+                SendMessageW(stage.bar, PBM_SETSTATE, PBST_NORMAL, 0);
+            updateStageOptions();
+            startStage(firmware);
+        } else if (!value)
+            stopMarquee();
     }
     void appendLog(const std::string& message) override {
         if (message.starts_with(flashStagePrefix)) {
-            const auto stage = message.substr(flashStagePrefix.size());
-            stage_ = win::wide(stage);
-            text(phase_, stage_);
-            loaderProgress_ = stage == "Writing and verifying flash" ||
-                              stage == "Writing flash" || stage == "Loading FPGA SRAM";
-            progressTail_.clear();
-            ShowWindow(progress_, SW_HIDE);
-            SendMessageW(marquee_, PBM_SETMARQUEE, TRUE, 30);
-            ShowWindow(marquee_, SW_SHOW);
-            Page::appendLog(stage + "\n");
+            const auto stage = std::string_view(message).substr(flashStagePrefix.size());
+            if (stage == "Connecting writer" || stage == "Checking JTAG target")
+                startStage(jtag);
+            else if (stage == "Programming") {
+                programming_ = true;
+                startStage(showFlash_ ? erase : write);
+            }
             return;
         }
-        if (!busy()) {
-            Page::appendLog(message);
-            return;
+        // Preserve loader output in the edit control and treat either line ending as a frame.
+        // A frame, including its percentage, can span several pipe reads.
+        std::string output;
+        output.reserve(message.size());
+        for (const char ch : message) {
+            if (ch == '\r' || ch == '\n') {
+                if (programming_ && loaderLine_.size() <= 256)
+                    loaderProgress(loaderLine_);
+                loaderLine_.clear();
+                if (ch == '\r' ? !lineStart_ : !previousCr_)
+                    output += '\n';
+                previousCr_ = ch == '\r' && !lineStart_;
+                lineStart_ = true;
+            } else {
+                if (programming_ && loaderLine_.size() <= 256)
+                    loaderLine_ += ch;
+                output += ch;
+                previousCr_ = lineStart_ = false;
+            }
         }
-        if (!loaderProgress_)
-            return;
-        // Loader progress arrives in small CR-delimited chunks, often without newlines.
-        // Keep only a short tail so a percentage split across chunks is still recognized.
-        progressTail_ += message;
-        if (progressTail_.size() > 256)
-            progressTail_.erase(0, progressTail_.size() - 256);
-        const auto percent = progressTail_.rfind('%');
-        if (percent == std::string::npos)
-            return;
-        auto first = percent;
-        while (first && percent - first < 3 && progressTail_[first - 1] >= '0' &&
-               progressTail_[first - 1] <= '9')
-            --first;
-        if (first == percent || (first && progressTail_[first - 1] >= '0' &&
-                                 progressTail_[first - 1] <= '9'))
-            return;
-        const int value = std::stoi(progressTail_.substr(first, percent - first));
-        if (value > 100)
-            return;
-        SendMessageW(marquee_, PBM_SETMARQUEE, FALSE, 0);
-        ShowWindow(marquee_, SW_HIDE);
-        SendMessageW(progress_, PBM_SETPOS, value, 0);
-        ShowWindow(progress_, SW_SHOW);
-        text(phase_, stage_ + L": " + std::to_wstring(value) + L"%");
-        progressTail_.clear();
+        Page::appendLog(output);
+    }
+    void showError(const std::string& message) noexcept override {
+        try {
+            if (activeStage_ && !busy()) {
+                programming_ = false;
+                const bool cancelled = message == "Operation cancelled";
+                const auto stage = *activeStage_;
+                const auto percent = SendMessageW(stages_[stage].bar, PBM_GETPOS, 0, 0);
+                setStage(stage, cancelled ? L"Cancelled" : L"Failed", static_cast<int>(percent));
+                if (!cancelled)
+                    SendMessageW(stages_[stage].bar, PBM_SETSTATE, PBST_ERROR, 0);
+                activeStage_.reset();
+                activitySummary(cancelled ? L"Programming cancelled" : L"Programming failed. See Details.");
+            }
+        } catch (...) {
+            activeStage_.reset();
+        }
+        Page::showError(message);
     }
     void file(const std::filesystem::path& path) override {
         if (!firmwareExtension(path) || !std::filesystem::is_regular_file(path))
@@ -230,10 +337,17 @@ class FirmwarePage final : public Page {
         selectWriter(host_.connection().backend);
     }
     void complete(const Result& result) override {
-        if (const auto* value = std::get_if<ProgramResult>(&result))
-            text(phase_, value->verified ? L"Flash written and verified"
-                           : value->destination == Destination::flash ? L"Flash written"
-                                                                       : L"SRAM loaded");
+        if (const auto* value = std::get_if<ProgramResult>(&result)) {
+            for (const auto stage : {firmware, jtag, write})
+                setStage(stage, L"Done", 100);
+            if (showFlash_)
+                setStage(erase, L"Done", 100);
+            if (value->verified)
+                setStage(verify, L"Done", 100);
+            activeStage_.reset();
+            programming_ = false;
+            activitySummary(win::wide(resultMessage(result)));
+        }
     }
 };
 }

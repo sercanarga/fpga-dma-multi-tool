@@ -37,6 +37,13 @@ LRESULT CALLBACK Page::procedure(HWND window, UINT message, WPARAM wp, LPARAM lp
                 page->host_.cancelOperation();
                 return 0;
             }
+            if (LOWORD(wp) == activityDetailsId && HIWORD(wp) == BN_CLICKED &&
+                page->activityDetails_) {
+                page->activityExpanded_ = !page->activityExpanded_;
+                ShowWindow(page->activity_, page->activityExpanded_ ? SW_SHOW : SW_HIDE);
+                text(page->activityDetails_, page->activityExpanded_ ? L"Hide &details" : L"&Details");
+                return 0;
+            }
             page->command(LOWORD(wp), HIWORD(wp));
             return 0;
         case WM_NOTIFY:
@@ -84,6 +91,11 @@ void Page::create(HWND parent) {
                 WS_TABSTOP | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL,
                 913, WS_EX_CLIENTEDGE);
     SendMessageW(activity_, EM_SETLIMITTEXT, 0x7ffffffe, 0);
+    ShowWindow(activity_, SW_HIDE);
+    activitySummary_ = control(window_, L"STATIC", L"Ready",
+                               SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0);
+    activityDetails_ =
+        control(window_, L"BUTTON", L"&Details", BS_PUSHBUTTON | WS_TABSTOP, activityDetailsId);
     cancel_ = control(window_, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP, cancelId);
     ShowWindow(cancel_, SW_HIDE);
 }
@@ -117,6 +129,12 @@ void Page::setBusy(bool busy, bool cancellable, bool running) {
 }
 void Page::appendLog(const std::string& message) {
     appendText(activity_, message);
+}
+void Page::clearActivity() {
+    text(activity_, L"");
+}
+void Page::activitySummary(const std::wstring& message) {
+    text(activitySummary_, message);
 }
 void Page::showError(const std::string& message) noexcept {
     try {
@@ -184,7 +202,9 @@ void Page::layout() {
         const int logHeight =
             std::max(0, static_cast<int>(area.bottom) - s(*activityMinimum_ + 44));
         area.bottom -= logHeight + s(36);
-        move(activityTitle_, s(12), area.bottom, s(100), s(26));
+        move(activityTitle_, s(12), area.bottom, s(58), s(26));
+        move(activitySummary_, s(78), area.bottom, area.right - s(266), s(26));
+        move(activityDetails_, area.right - s(188), area.bottom, s(88), s(26));
         move(cancel_, area.right - s(92), area.bottom, s(80), s(26));
         move(activity_, s(12), area.bottom + s(32), area.right - s(24),
              std::max(0, logHeight - s(8)));
