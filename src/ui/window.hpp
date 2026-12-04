@@ -10,7 +10,7 @@ struct WindowOptions {
     bool hideIdentifiers = false;
 };
 class Window final : public PageHost {
-    HWND window_{}, tabs_{}, status_{}, credit_{}, progress_{};
+    HWND window_{}, tabs_{}, status_{}, statusLabel_{}, credit_{}, progress_{};
     Connection connection_;
     WindowOptions options_;
     HWND operationFocus_{};

@@ -46,6 +46,7 @@ class FirmwarePage final : public Page {
     std::array<HWND, 3> writers_{};
     std::array<HWND, 2> modes_{};
     std::optional<Device> target_;
+    bool manualPart_ = false;
     Backend writer_ = Backend::automatic;
     std::optional<Stage> activeStage_;
     std::string loaderLine_;
@@ -72,6 +73,27 @@ class FirmwarePage final : public Page {
     void selectWriter(Backend backend) {
         writer_ = backend;
         selectRadio(writers_, static_cast<std::size_t>(backend));
+    }
+    void updateProgramButton() {
+        EnableWindow(program_, !busy() && GetWindowTextLengthW(path_) > 0 &&
+                                   selection(part_) >= 0);
+    }
+    void clearDetectedTarget() {
+        if (!target_)
+            return;
+        target_.reset();
+        select(part_, -1);
+        updateProgramButton();
+    }
+    void applyTarget(const Device& device) {
+        const auto& parts = catalog();
+        const auto match = std::find_if(parts.begin(), parts.end(),
+                                        [&](const Part& part) { return device.part == part.name; });
+        if (match == parts.end())
+            return;
+        target_ = device;
+        select(part_, static_cast<int>(match - parts.begin()));
+        updateProgramButton();
     }
     void selectMode(Destination destination) {
         selectRadio(modes_, destination == Destination::sram ? 1 : 0);
@@ -211,7 +233,7 @@ class FirmwarePage final : public Page {
     }
     void command(int id, int notification) override {
         if (id == pathChanged && notification == EN_CHANGE) {
-            EnableWindow(program_, !busy() && GetWindowTextLengthW(path_) > 0);
+            updateProgramButton();
             const auto extension = lower(std::filesystem::path(text(path_)).extension().string());
             if (extension == ".bit" || extension == ".bin")
                 selectMode(extension == ".bit" ? Destination::sram : Destination::flash);
@@ -219,14 +241,15 @@ class FirmwarePage final : public Page {
         }
         if (id == partChanged && notification == CBN_SELCHANGE) {
             target_.reset();
+            manualPart_ = true;
+            updateProgramButton();
             return;
         }
         if (id >= writerFirst && id < writerFirst + static_cast<int>(writers_.size()) &&
             notification == BN_CLICKED) {
             const auto backend = static_cast<Backend>(id - writerFirst);
-            if (backend != writer_) {
-                target_.reset();
-            }
+            if (backend != writer_)
+                clearDetectedTarget();
             selectWriter(backend);
             return;
         }
@@ -293,7 +316,7 @@ class FirmwarePage final : public Page {
     }
     void setBusy(bool value, bool cancellable, bool running = true) override {
         Page::setBusy(value, cancellable, running);
-        EnableWindow(program_, !value && GetWindowTextLengthW(path_) > 0);
+        updateProgramButton();
         EnableWindow(verify_, !value && checked(modes_[0]));
         if (value && running) {
             hasRun_ = true;
@@ -372,14 +395,18 @@ class FirmwarePage final : public Page {
         text(path_, std::filesystem::absolute(path).native());
     }
     void target(const Device& device) override {
-        target_ = device;
-        for (std::size_t i = 0; i < catalog().size(); ++i)
-            if (device.part == catalog()[i].name)
-                select(part_, static_cast<int>(i));
+        manualPart_ = false;
         selectWriter(host_.connection().backend);
+        applyTarget(device);
+    }
+    void scanTarget(const Device* device) override {
+        if (!device)
+            clearDetectedTarget();
+        else if (!manualPart_ && writer_ == host_.connection().backend)
+            applyTarget(*device);
     }
     void connectionChanged() override {
-        target_.reset();
+        clearDetectedTarget();
         selectWriter(host_.connection().backend);
     }
     void complete(const Result& result) override {

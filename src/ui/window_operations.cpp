@@ -1,4 +1,5 @@
 #include "ui/window.hpp"
+#include <algorithm>
 namespace fpga::ui {
 void Window::submit(Request request) {
     if (!options_.operationsEnabled)
@@ -16,10 +17,12 @@ void Window::submit(Request request) {
         active_.reset();
         throw;
     }
-    if (std::holds_alternative<ScanRequest>(active_->request.operation))
+    if (std::holds_alternative<ScanRequest>(active_->request.operation)) {
         results_.at(static_cast<std::size_t>(PageId::devices)).reset();
+        pages_.at(static_cast<std::size_t>(PageId::flash))->scanTarget(nullptr);
+    }
     setBusy(true);
-    SendMessageW(status_, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(L"Working..."));
+    status("Working...");
 }
 void Window::setBusy(bool busy) {
     SendMessageW(progress_, PBM_SETMARQUEE, busy, 30);
@@ -84,6 +87,12 @@ void Window::present(PageId page, Result result) {
     const auto index = static_cast<std::size_t>(page);
     auto& stored = results_.at(index);
     stored = std::move(result);
+    if (const auto* scan = std::get_if<ScanResult>(&*stored)) {
+        const auto device = std::find_if(scan->devices.begin(), scan->devices.end(),
+                                         [](const Device& entry) { return entry.index == 0; });
+        pages_.at(static_cast<std::size_t>(PageId::flash))
+            ->scanTarget(device == scan->devices.end() ? nullptr : &*device);
+    }
     const auto message = resultMessage(*stored);
     status(message);
     pages_.at(index)->appendLog(message + "\n");

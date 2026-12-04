@@ -15,8 +15,10 @@ void Window::createControls() {
         pages_[i] = pageDefinitions[i].create(*this);
         pages_[i]->create(tabs_);
     }
-    status_ = control(window_, STATUSCLASSNAMEW, L"Ready",
+    status_ = control(window_, STATUSCLASSNAMEW, L"",
                       CCS_NORESIZE | CCS_NOPARENTALIGN | WS_CLIPCHILDREN, 0);
+    statusLabel_ = control(status_, L"STATIC", L"Ready",
+                           SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS, 919);
     progress_ = control(status_, PROGRESS_CLASSW, L"Working", PBS_MARQUEE, 914);
     ShowWindow(progress_, SW_HIDE);
     credit_ = control(window_, WC_LINK,
@@ -75,6 +77,11 @@ void Window::layout() {
         const int parts[]{creditStart, -1};
         SendMessageW(status_, SB_SETPARTS, 2, reinterpret_cast<LPARAM>(parts));
     }
+    RECT statusPart{};
+    SendMessageW(status_, SB_GETRECT, 0, reinterpret_cast<LPARAM>(&statusPart));
+    const int statusLeft = s(12);
+    move(statusLabel_, statusLeft, statusPart.top, statusPart.right - statusLeft - s(8),
+         statusPart.bottom - statusPart.top);
     RECT creditPart{};
     SendMessageW(status_, SB_GETRECT, active_ ? 2 : 1, reinterpret_cast<LPARAM>(&creditPart));
     MapWindowPoints(status_, window_, reinterpret_cast<POINT*>(&creditPart), 2);

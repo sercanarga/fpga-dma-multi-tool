@@ -88,10 +88,9 @@ bool Window::navigationAllowed() const {
 void Window::status(const std::string& message) noexcept {
     try {
         const auto value = win::wide(message.substr(0, message.find_first_of("\r\n")));
-        SendMessageW(status_, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(value.c_str()));
+        text(statusLabel_, value);
     } catch (...) {
-        SendMessageW(status_, SB_SETTEXTW, 0,
-                     reinterpret_cast<LPARAM>(L"Unable to display status details."));
+        SetWindowTextW(statusLabel_, L"Unable to display status details.");
     }
 }
 void Window::reportError(const std::string& message) noexcept {

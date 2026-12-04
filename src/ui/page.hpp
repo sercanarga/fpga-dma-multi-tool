@@ -96,6 +96,7 @@ class Page {
     }
     virtual void file(const std::filesystem::path&) {}
     virtual void target(const Device&) {}
+    virtual void scanTarget(const Device*) {}
     virtual void connectionChanged() {}
 };
 std::unique_ptr<Page> devicesPage(PageHost& host);
