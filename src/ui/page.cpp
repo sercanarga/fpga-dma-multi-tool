@@ -128,6 +128,8 @@ void Page::activitySummary(const std::wstring& message) {
 void Page::showError(const std::string& message) noexcept {
     try {
         appendLog(message + "\n");
+        if (activity_)
+            SendMessageW(activity_, EM_SCROLLCARET, 0, 0);
         text(description_, win::wide(message.substr(0, message.find_first_of("\r\n"))));
     } catch (...) {
         SetWindowTextW(description_, L"Unable to display error details.");

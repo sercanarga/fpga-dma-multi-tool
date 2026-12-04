@@ -310,13 +310,17 @@ class FirmwarePage final : public Page {
                 programming_ = false;
                 const bool cancelled = message == "Operation cancelled";
                 const auto stage = *activeStage_;
-                const auto percent = SendMessageW(stages_[stage].bar, PBM_GETPOS, 0, 0);
-                setStage(stage, cancelled ? L"Cancelled" : L"Failed", static_cast<int>(percent));
-                if (!cancelled)
-                    SendMessageW(stages_[stage].bar, PBM_SETSTATE, PBST_ERROR, 0);
+                const auto bar = stages_[stage].bar;
+                const auto percent = static_cast<int>(SendMessageW(bar, PBM_GETPOS, 0, 0));
+                SendMessageW(bar, PBM_SETSTATE, PBST_ERROR, 0);
+                // Show a red bar even if the operation never reported a percentage.
+                setStage(stage, cancelled ? L"Cancelled" : L"Failed",
+                         cancelled && percent == 0 ? 100 : percent);
                 activeStage_.reset();
                 activitySummary(cancelled ? L"Programming cancelled" : L"Programming failed");
             }
+            if (!lineStart_)
+                appendLog("\n");
         } catch (...) {
             activeStage_.reset();
         }

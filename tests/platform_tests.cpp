@@ -928,17 +928,35 @@ Provider="Test"
               CHECK(loaderOutput == L"JEDEC ID received\r\nErasing: [= ] 42.60%\r\n"
                                     L"Writing: [= ] 13.25%\r\nVerifying write (May take time)\r\n"
                                     L"Reading: [= ] 30.50%\r\n");
+              flash->appendLog("Last loader line without a newline");
               flash->setBusy(false, false);
               flash->showError("Operation cancelled");
               CHECK(ui::text(GetDlgItem(flash->window(), 934)) == L"Verify flash · Cancelled");
+              const auto verifyBar = GetDlgItem(flash->window(), 944);
+              CHECK(SendMessageW(verifyBar, PBM_GETSTATE, 0, 0) == PBST_ERROR);
+              CHECK(SendMessageW(verifyBar, PBM_GETPOS, 0, 0) == 30);
+              CHECK(!(GetWindowLongPtrW(GetDlgItem(flash->window(), 917), GWL_STYLE) & WS_VISIBLE));
               devices->appendLog("device only\n");
               drivers->appendLog("driver only\n");
               CHECK(!GetDlgItem(devices->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 913));
               CHECK(!GetDlgItem(drivers->window(), 910));
-              CHECK(ui::text(activity) == loaderOutput + L"Operation cancelled\r\n");
+              CHECK(ui::text(activity) == loaderOutput +
+                                              L"Last loader line without a newline\r\n"
+                                              L"Operation cancelled\r\n");
               ui::text(activity, std::wstring(512, L'x'));
               CHECK(SendMessageW(activity, EM_GETLINECOUNT, 0, 0) > 1);
+              flash->setBusy(true, true);
+              CHECK(SendMessageW(verifyBar, PBM_GETSTATE, 0, 0) == PBST_NORMAL);
+              const auto marquee = GetDlgItem(flash->window(), 917);
+              CHECK(GetWindowLongPtrW(marquee, GWL_STYLE) & WS_VISIBLE);
+              flash->setBusy(false, false);
+              flash->showError("Operation cancelled");
+              CHECK(!(GetWindowLongPtrW(marquee, GWL_STYLE) & WS_VISIBLE));
+              const auto firmwareBar = GetDlgItem(flash->window(), 940);
+              CHECK(SendMessageW(firmwareBar, PBM_GETSTATE, 0, 0) == PBST_ERROR);
+              CHECK(SendMessageW(firmwareBar, PBM_GETPOS, 0, 0) == 100);
+              CHECK(ui::text(activity) == L"Operation cancelled\r\n");
               auto speed = ui::benchmarkPage(host);
               speed->create(owner);
               SetWindowPos(speed->window(), nullptr, 0, 0, ui::scaled(owner, 780),
