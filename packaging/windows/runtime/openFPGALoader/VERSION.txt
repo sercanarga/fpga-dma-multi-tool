@@ -1,12 +1,12 @@
-openFPGALoader v1.1.1
+openFPGALoader v1.2.0
 Source: https://github.com/trabucayre/openFPGALoader
-Commit: 85be4fa02b2dd6a83716d7dfac3d25bbd260ff7b
+Commit: befbab4f646207dbaf1daf8b144dd980ad283dd5
 Target: Windows x86-64
 Features: Xilinx, XVC client, gzip
-Runtime: MinGW libgcc, libstdc++, libwinpthread and zlib linked statically
-Windows adaptations: Winsock2 XVC client with complete-response reads;
-direct-SPI guard for minimal builds
+Runtime: MinGW GCC 16.2.0; libgcc, libstdc++, libwinpthread and zlib 1.3.2 linked statically
+Source patch for both builds: packaging/windows/openfpgaloader-windows.patch
+Apply at the commit above with git apply --unidiff-zero.
+Windows adaptations: Winsock2 XVC client with complete-response reads and native absolute paths
 FTDI runtime: openFPGALoader-ftdi.exe, libusb 1.0.27, libftdi 1.5
-FTDI source patch: packaging/windows/openfpgaloader-ftdi.patch
 FTDI features: Xilinx, FTDI MPSSE, USB scan, SVF, gzip
 RS DMA profile: Interface A, low value 0x98, low direction 0x8B

@@ -33,6 +33,7 @@ class Page {
     std::wstring descriptionText_;
     bool busy_ = false;
     std::optional<int> activityMinimum_;
+    int activityHeaderInset_ = 0;
     static constexpr int cancelId = 912;
     Font headingFont_;
     UINT headingDpi_{};
@@ -55,8 +56,9 @@ class Page {
                bool stretch = false);
     HWND buttonBottom(const wchar_t* text, int id, int x, int width);
     void table(const Row& columns, int y, int bottom = 12);
-    void fixedActivity(int minimum) {
+    void fixedActivity(int minimum, int headerInset = 0) {
         activityMinimum_ = minimum;
+        activityHeaderInset_ = headerInset;
     }
     void clearActivity();
     void activitySummary(const std::wstring& message);

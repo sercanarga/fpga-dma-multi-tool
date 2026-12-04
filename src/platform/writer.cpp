@@ -70,7 +70,7 @@ Writer ftdiWriter(const Connection& connection, Context& context) {
     std::vector<std::wstring> base{
         L"--vid", L"0x0403", L"--pid", win::wide("0x" + device.pid), L"--ftdi-channel", L"0"};
     if (!device.serial.empty() && device.serial.find_first_of("&\\") == device.serial.npos) {
-        base.push_back(L"--ftdi-serial");
+        base.push_back(L"--usb-serial-num");
         base.push_back(win::wide(device.serial));
     } else if (total != 1)
         fail("FTDI writer has no unambiguous serial number");

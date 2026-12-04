@@ -7,7 +7,7 @@
 #include <regex>
 namespace fpga {
 std::vector<std::uint32_t> parseChain(const std::string& output) {
-    const std::regex pattern(R"(index\s+(\d+)\s*:\s*\r?\n\s*idcode\s+(?:0x)?([0-9a-fA-F]{8})\b)");
+    const std::regex pattern(R"(index\s+(\d+)\s*:\s*\r?\n\s*idcode\s+(?:0x)?([0-9a-fA-F]{1,8})\b)");
     std::vector<std::uint32_t> chain;
     for (auto it = std::sregex_iterator(output.begin(), output.end(), pattern);
          it != std::sregex_iterator{}; ++it) {

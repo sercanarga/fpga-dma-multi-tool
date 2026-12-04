@@ -66,9 +66,11 @@ void Window::layout() {
         RECT progressPart{};
         SendMessageW(status_, SB_GETRECT, 1, reinterpret_cast<LPARAM>(&progressPart));
         const int inset = s(3);
-        move(progress_, progressPart.left + inset, progressPart.top + inset,
+        const int partHeight = progressPart.bottom - progressPart.top;
+        const int barHeight = std::clamp(partHeight, 0, s(progressBarHeight));
+        move(progress_, progressPart.left + inset, progressPart.top + (partHeight - barHeight) / 2,
              std::max(0L, progressPart.right - progressPart.left - 2 * inset),
-             std::max(0L, progressPart.bottom - progressPart.top - 2 * inset));
+             barHeight);
     } else {
         const int parts[]{creditStart, -1};
         SendMessageW(status_, SB_SETPARTS, 2, reinterpret_cast<LPARAM>(parts));

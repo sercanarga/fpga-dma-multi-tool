@@ -84,6 +84,8 @@ int main() {
          {"loader response parsing",
           [] {
               CHECK(parseChain("index 0:\n idcode 0x13631093\n")[0] == 0x13631093U);
+              CHECK(parseChain("index 0:\n\tidcode 0x3631093\n\tmodel  xc7a100\n")[0] ==
+                    0x03631093U);
               CHECK(parseDna(R"({"dna":"0011223344556677"})") == 0x0011223344556677ULL);
               rejects([] { parseDna(R"({"dna":"0"})"); });
               rejects([] { parseChain("index 2:\n idcode 0x03631093\n"); });

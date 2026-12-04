@@ -193,8 +193,9 @@ void Page::layout() {
         const int logHeight =
             std::max(0, static_cast<int>(area.bottom) - s(*activityMinimum_ + 44));
         area.bottom -= logHeight + s(36);
-        move(activitySummary_, s(12), area.bottom, area.right - s(112), s(26));
-        move(cancel_, area.right - s(92), area.bottom, s(80), s(26));
+        const int header = area.bottom - s(activityHeaderInset_);
+        move(activitySummary_, s(12), header, area.right - s(112), s(26));
+        move(cancel_, area.right - s(92), header, s(80), s(26));
         move(activity_, s(12), area.bottom + s(32), area.right - s(24),
              std::max(0, logHeight - s(8)));
     }

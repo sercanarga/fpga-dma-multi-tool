@@ -1,0 +1,159 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4b6ab4c..33d6fe6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -72 +72 @@ option(ENABLE_XILINX_PLATFORM_CABLE_USB "enable Xilinx Platform Cable USB (XPCU)
+-# XVC and RemoteBitbang are not available on Windows OS.
++# RemoteBitbang and the XVC server are unavailable on Windows.
+@@ -79 +79 @@ else()
+-	set(ENABLE_XILINX_VIRTUAL_CABLE_CLIENT OFF)
++	option(ENABLE_XILINX_VIRTUAL_CABLE_CLIENT "enable XVC client support via Winsock" OFF)
+diff --git a/src/cable.hpp b/src/cable.hpp
+index be163ef..43d81ce 100644
+--- a/src/cable.hpp
++++ b/src/cable.hpp
+@@ -116,0 +117 @@ static std::map <std::string, cable_t> cable_list = {
++	{"rs_dma",             FTDI_SER(0x0403, 0x6014, FTDI_INTF_A, 0x98, 0x8B, 0x00, 0x00)},
+diff --git a/src/pathHelper.cpp b/src/pathHelper.cpp
+index 301ddc7..0c5b3e1 100644
+--- a/src/pathHelper.cpp
++++ b/src/pathHelper.cpp
+@@ -9,5 +9 @@
+-#include <iostream>
+-#include <memory>
+-#include <string>
+-#include <array>
+-#include <regex>
++#include <filesystem>
+@@ -16,18 +12,3 @@ std::string PathHelper::absolutePath(std::string input_path) {
+-
+-    /* Attempt to execute cygpath */
+-    std::string cmd = std::string("cygpath -m " + input_path);
+-
+-    std::array<char, 128> buffer;
+-    std::string result;
+-    std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd.c_str(), "r"), pclose);
+-    if (!pipe) {
+-        /* If cygpath fails to run, return original path */
+-        return input_path;
+-    }
+-    while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
+-        result += buffer.data();
+-    }
+-
+-    /* Trim trailing newline */
+-    static const std::regex tws{"[[:space:]]*$", std::regex_constants::extended};
+-    return std::regex_replace(result, tws, "");
++    std::error_code error;
++    const auto path = std::filesystem::absolute(std::filesystem::path(input_path), error);
++    return error ? input_path : path.string();
+@@ -36 +17 @@ std::string PathHelper::absolutePath(std::string input_path) {
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/src/xvc_client.cpp b/src/xvc_client.cpp
+index 0665e4f..558b887 100644
+--- a/src/xvc_client.cpp
++++ b/src/xvc_client.cpp
+@@ -7,0 +8,3 @@
++#ifdef _WIN32
++#include <ws2tcpip.h>
++#else
+@@ -11,0 +15,3 @@
++#include <netinet/tcp.h>
++#include <unistd.h>
++#endif
+@@ -16 +21,0 @@
+-#include <unistd.h>
+@@ -27,0 +33,17 @@
++namespace {
++#ifdef _WIN32
++constexpr XvcSocket invalid_socket = INVALID_SOCKET;
++struct Winsock {
++	WSADATA data{};
++	Winsock() {
++		if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
++			throw std::runtime_error("Winsock initialization failure");
++	}
++	~Winsock() { WSACleanup(); }
++};
++void close_socket(XvcSocket value) { closesocket(value); }
++#else
++constexpr XvcSocket invalid_socket = -1;
++void close_socket(XvcSocket value) { close(value); }
++#endif
++}
+@@ -32 +54 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
+-	_num_bits(0), _last_tms(0), _last_tdi(0), _buffer_size(0), _sock(0),
++	_num_bits(0), _last_tms(0), _last_tdi(0), _buffer_size(0), _sock(invalid_socket),
+@@ -38,2 +60,3 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
+-	uint8_t buffer[2048];
+-	if (xfer_pkt("getinfo:", NULL, 0, buffer, 2048) <= 0)
++	uint8_t buffer[128];
++	const auto length = xfer_pkt("getinfo:", NULL, 0, buffer, sizeof(buffer));
++	if (length <= 0 || buffer[length - 1] != '\n')
+@@ -43 +66 @@ XVC_client::XVC_client(const std::string &ip_addr, int port,
+-	std::string rep((const char *)buffer);
++	std::string rep(reinterpret_cast<const char *>(buffer), static_cast<size_t>(length));
+@@ -86 +109 @@ XVC_client::~XVC_client()
+-	close(_sock);
++	close_socket(_sock);
+@@ -211 +234 @@ int XVC_client::setClkFreq(uint32_t clkHz)
+-	if (xfer_pkt("settck:", _xfer_buf, 4, _xfer_buf, 4) <= 0) {
++	if (xfer_pkt("settck:", _xfer_buf, 4, _xfer_buf, 4, true) != 4) {
+@@ -216,2 +239 @@ int XVC_client::setClkFreq(uint32_t clkHz)
+-	printf("freq %d %lf %d %d\n", clkHz, clk_periodf, clk_period,
+-			atoi((const char *)_xfer_buf));
++	printf("freq %d %lf %d\n", clkHz, clk_periodf, clk_period);
+@@ -227 +249,4 @@ bool XVC_client::open_connection(const std::string &ip_addr)
+-	struct sockaddr_in addr;
++#ifdef _WIN32
++	static Winsock winsock;
++#endif
++	struct sockaddr_in addr{};
+@@ -233 +258 @@ bool XVC_client::open_connection(const std::string &ip_addr)
+-	if (_sock == -1) {
++	if (_sock == invalid_socket) {
+@@ -240 +265 @@ bool XVC_client::open_connection(const std::string &ip_addr)
+-		close(_sock);
++		close_socket(_sock);
+@@ -243,0 +269,3 @@ bool XVC_client::open_connection(const std::string &ip_addr)
++	const int no_delay = 1;
++	setsockopt(_sock, IPPROTO_TCP, TCP_NODELAY,
++			reinterpret_cast<const char *>(&no_delay), sizeof(no_delay));
+@@ -248 +276 @@ static
+-int sendall(int sock, const void* raw, size_t cnt, int flags)
++int sendall(XvcSocket sock, const void* raw, size_t cnt, int flags)
+@@ -265 +293 @@ static
+-ssize_t recvall(int sock, void* raw, size_t cnt, int flags)
++ssize_t recvall(XvcSocket sock, void* raw, size_t cnt, int flags)
+@@ -300 +328,8 @@ ssize_t XVC_client::xfer_pkt(const std::string &instr,
+-			len = recv(_sock, rx, rx_size, 0);
++			len = 0;
++			while (len < rx_size) {
++				const auto received = recv(_sock, reinterpret_cast<char *>(rx + len), 1, 0);
++				if (received != 1)
++					return -1;
++				if (rx[len++] == '\n')
++					break;
++			}
+@@ -308 +342,0 @@ ssize_t XVC_client::xfer_pkt(const std::string &instr,
+-		rx[len] = '\0';
+@@ -337 +371 @@ bool XVC_client::ll_write(uint8_t *tdo)
+-					_tditdo, numbytes, true)) < 0)
++					_tditdo, numbytes, true)) != numbytes)
+diff --git a/src/xvc_client.hpp b/src/xvc_client.hpp
+index bbb0789..a1eb5e5 100644
+--- a/src/xvc_client.hpp
++++ b/src/xvc_client.hpp
+@@ -8,0 +9,7 @@
++#ifdef _WIN32
++#include <winsock2.h>
++using XvcSocket = SOCKET;
++#else
++using XvcSocket = int;
++#endif
++#include <sys/types.h>
+@@ -124 +131 @@ class XVC_client: public JtagInterface {
+-		int _sock;
++		XvcSocket _sock;

@@ -859,13 +859,15 @@ Provider="Test"
               CHECK(ui::checked(verify) && IsWindowEnabled(verify));
               CHECK(ui::text(verify) == L"&Verify");
               const auto verifyLabel = FindWindowExW(flash->window(), nullptr, L"STATIC",
-                                                     L"Verify flash after writing");
+                                                     L"Verify flash after writing:");
               CHECK(verifyLabel);
               ui::check(verify, false);
               CHECK(ui::checked(GetDlgItem(flash->window(), 110)));
               RECT writerBounds{}, modeBounds{}, verifyBounds{}, chooseBounds{}, programBounds{};
               RECT flashFieldBounds{}, targetBounds{}, activityBounds{}, stageBounds{};
-              RECT verifyLabelBounds{};
+              RECT verifyLabelBounds{}, readyBounds{};
+              const auto ready = FindWindowExW(flash->window(), nullptr, L"STATIC", L"Ready");
+              CHECK(ready);
               GetWindowRect(GetDlgItem(flash->window(), 112), &writerBounds);
               GetWindowRect(GetDlgItem(flash->window(), 120), &modeBounds);
               GetWindowRect(verify, &verifyBounds);
@@ -876,6 +878,7 @@ Provider="Test"
               GetWindowRect(GetDlgItem(flash->window(), 103), &targetBounds);
               GetWindowRect(GetDlgItem(flash->window(), 913), &activityBounds);
               GetWindowRect(GetDlgItem(flash->window(), 944), &stageBounds);
+              GetWindowRect(ready, &readyBounds);
               CHECK(writerBounds.top == modeBounds.top);
               CHECK(writerBounds.right < modeBounds.left);
               CHECK(verifyBounds.top == modeBounds.top);
@@ -884,7 +887,10 @@ Provider="Test"
               CHECK(verifyLabelBounds.right < verifyBounds.left);
               CHECK(chooseBounds.left == programBounds.left && chooseBounds.bottom < programBounds.top);
               CHECK(targetBounds.top == programBounds.top && targetBounds.right < programBounds.left);
+              CHECK(readyBounds.bottom < stageBounds.top);
               CHECK(stageBounds.bottom < activityBounds.top);
+              CHECK(stageBounds.bottom - stageBounds.top ==
+                    ui::scaled(owner, ui::progressBarHeight));
               CHECK(!GetDlgItem(flash->window(), 910));
               CHECK(!GetDlgItem(flash->window(), 911));
               const auto activity = GetDlgItem(flash->window(), 913);

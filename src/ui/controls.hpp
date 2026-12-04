@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 namespace fpga::ui {
+inline constexpr int progressBarHeight = 16;
 enum class StatusTone { neutral, positive, negative };
 std::optional<COLORREF> statusColor(StatusTone tone, COLORREF background);
 int scaled(HWND window, int value);

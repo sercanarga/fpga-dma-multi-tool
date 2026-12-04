@@ -126,7 +126,7 @@ class FirmwarePage final : public Page {
         }
     }
     void build() override {
-        fixedActivity(228);
+        fixedActivity(220, 54);
         heading(L"Flash", L"Load a bitstream into temporary SRAM or write persistent flash.");
         label(L"&File:", form::margin, form::firstRow + form::labelOffset, 60);
         path_ = edit(L"", pathChanged, form::fieldLeft, form::firstRow, 140, true);
@@ -142,22 +142,30 @@ class FirmwarePage final : public Page {
         select(part_, 4);
         program_ = buttonRight(L"&Program FPGA", program, targetRow);
         EnableWindow(program_, FALSE);
-        label(L"Writer:", 12, 146, 60);
+        constexpr auto optionsRow = targetRow + form::rowHeight;
+        const auto optionLabel = [&](const wchar_t* title, int x, int width) {
+            add(L"STATIC", title, SS_LEFT | SS_CENTERIMAGE, 0, x, optionsRow, width, 26);
+        };
+        const auto separator = [&](int x) {
+            add(L"STATIC", L"", SS_ETCHEDVERT, 0, x, optionsRow + 4, 1, 18);
+        };
+        optionLabel(L"Writer:", form::margin, 60);
         writers_[0] = add(L"BUTTON", L"&Auto", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
-                          writerFirst, 80, 142, 56, 26);
+                          writerFirst, form::fieldLeft, optionsRow, 53, 26);
         writers_[1] =
-            add(L"BUTTON", L"&CH347", BS_AUTORADIOBUTTON, writerFirst + 1, 140, 142, 68, 26);
-        writers_[2] = add(L"BUTTON", L"&RS232 / FTDI", BS_AUTORADIOBUTTON, writerFirst + 2, 212,
-                          142, 104, 26);
-        label(L"Mode:", 326, 146, 40);
+            add(L"BUTTON", L"&CH347", BS_AUTORADIOBUTTON, writerFirst + 1, 136, optionsRow, 65, 26);
+        writers_[2] = add(L"BUTTON", L"&RS232 / FTDI", BS_AUTORADIOBUTTON, writerFirst + 2, 204,
+                          optionsRow, 101, 26);
+        separator(313);
+        optionLabel(L"Mode:", 326, 40);
         modes_[0] = add(L"BUTTON", L"&Flash (.bin)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
-                        modeFirst, 370, 142, 92, 26);
+                        modeFirst, 370, optionsRow, 90, 26);
         modes_[1] =
-            add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 466, 142, 96, 26);
-        add(L"STATIC", L"Verify flash after writing", SS_LEFT | SS_CENTERIMAGE, 0, 568, 142, 144,
-            26);
+            add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 464, optionsRow, 93, 26);
+        separator(565);
+        optionLabel(L"Verify flash after writing:", 578, 140);
         verify_ = add(L"BUTTON", L"&Verify", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,
-                      verifyFlash, 716, 142, 54, 26);
+                      verifyFlash, 722, optionsRow, 54, 26);
         check(verify_, true);
         selectMode(Destination::flash);
         for (std::size_t i = 0; i < stages_.size(); ++i) {
@@ -244,10 +252,10 @@ class FirmwarePage final : public Page {
                 continue;
             const int x = gap * (column + 1) + available * column / count;
             const int width = available * (column + 1) / count - available * column / count;
-            move(stages_[index].label, x, s(182), width, s(22));
-            move(stages_[index].bar, x, s(207), width, s(12));
+            move(stages_[index].label, x, s(204), width, s(22));
+            move(stages_[index].bar, x, s(230), width, s(progressBarHeight));
             if (activeStage_ == index)
-                move(marquee_, x, s(207), width, s(12));
+                move(marquee_, x, s(230), width, s(progressBarHeight));
             ++column;
         }
     }
