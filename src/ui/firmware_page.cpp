@@ -6,6 +6,36 @@
 #include <charconv>
 namespace fpga::ui {
 namespace {
+LRESULT CALLBACK drawSeparator(HWND window, UINT message, WPARAM wp, LPARAM lp, UINT_PTR,
+                               DWORD_PTR) noexcept {
+    if (message == WM_PAINT || message == WM_PRINTCLIENT) {
+        PAINTSTRUCT paint{};
+        const auto dc = message == WM_PAINT ? BeginPaint(window, &paint) : reinterpret_cast<HDC>(wp);
+        RECT bounds{};
+        GetClientRect(window, &bounds);
+
+        HIGHCONTRASTW contrast{sizeof(contrast), 0, nullptr};
+        if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+            (contrast.dwFlags & HCF_HIGHCONTRASTON)) {
+            FillRect(dc, &bounds, GetSysColorBrush(COLOR_BTNTEXT));
+        } else {
+            const auto background = GetSysColor(COLOR_BTNFACE);
+            const auto shadow = GetSysColor(COLOR_3DSHADOW);
+            const auto blend = [](int base, int accent) { return (2 * base + accent) / 3; };
+            const auto previous = SetDCBrushColor(
+                dc, RGB(blend(GetRValue(background), GetRValue(shadow)),
+                        blend(GetGValue(background), GetGValue(shadow)),
+                        blend(GetBValue(background), GetBValue(shadow))));
+            FillRect(dc, &bounds, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            SetDCBrushColor(dc, previous);
+        }
+        if (message == WM_PAINT)
+            EndPaint(window, &paint);
+        return 0;
+    }
+    return DefSubclassProc(window, message, wp, lp);
+}
+
 class FirmwarePage final : public Page {
     enum Stage : std::size_t { firmware, jtag, erase, write, verify, stageCount };
     struct StageView {
@@ -147,7 +177,9 @@ class FirmwarePage final : public Page {
             add(L"STATIC", title, SS_LEFT | SS_CENTERIMAGE, 0, x, optionsRow, width, 26);
         };
         const auto separator = [&](int x) {
-            add(L"STATIC", L"", SS_ETCHEDVERT, 0, x, optionsRow + 4, 1, 18);
+            const auto line = add(L"STATIC", L"", SS_LEFT, 0, x, optionsRow + 6, 1, 14);
+            if (!SetWindowSubclass(line, drawSeparator, 0, 0))
+                fail("Cannot draw flash option separator");
         };
         optionLabel(L"Writer:", form::margin, 60);
         writers_[0] = add(L"BUTTON", L"&Auto", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
@@ -156,13 +188,13 @@ class FirmwarePage final : public Page {
             add(L"BUTTON", L"&CH347", BS_AUTORADIOBUTTON, writerFirst + 1, 136, optionsRow, 65, 26);
         writers_[2] = add(L"BUTTON", L"&RS232 / FTDI", BS_AUTORADIOBUTTON, writerFirst + 2, 204,
                           optionsRow, 101, 26);
-        separator(313);
+        separator(315);
         optionLabel(L"Mode:", 326, 40);
         modes_[0] = add(L"BUTTON", L"&Flash (.bin)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
                         modeFirst, 370, optionsRow, 90, 26);
         modes_[1] =
             add(L"BUTTON", L"&SRAM (.bit)", BS_AUTORADIOBUTTON, modeFirst + 1, 464, optionsRow, 93, 26);
-        separator(565);
+        separator(567);
         optionLabel(L"Verify flash after writing:", 578, 140);
         verify_ = add(L"BUTTON", L"&Verify", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,
                       verifyFlash, 722, optionsRow, 54, 26);
